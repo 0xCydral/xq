@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 392" width="960" height="392" role="img" aria-labelledby="how-it-works-title how-it-works-desc">
+<title id="how-it-works-title">How xq reads a post</title>
+<desc id="how-it-works-desc">A command checks the local cache; a hit skips the network, a miss tries FxTwitter and then the X syndication CDN, search can fall back to an optional logged-in browser, and every source is normalised into one post record shown as a rich terminal view, a one-line agent format with a status footer, or JSON.</desc>
+<defs>
+<marker id="how-it-works-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#91949e"/></marker>
+<marker id="how-it-works-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4b69ea"/></marker>
+</defs>
+
+<!-- panel: its own background, so the diagram reads on GitHub dark and light -->
+<rect x="0.5" y="0.5" width="959" height="391" rx="12" fill="#0b0e1a" stroke="#212533"/>
+
+<!-- connectors first, so boxes sit on top -->
+<g fill="none" stroke-width="1.5">
+<path d="M136 164 H176" stroke="#91949e" marker-end="url(#how-it-works-arrow)"/>
+<path d="M304 164 H344" stroke="#91949e" marker-end="url(#how-it-works-arrow)"/>
+<path d="M544 164 H584" stroke="#91949e" marker-end="url(#how-it-works-arrow)"/>
+<path d="M240 126 V80 a8 8 0 0 1 8 -8 H632 a8 8 0 0 1 8 8 V126" stroke="#91949e" marker-end="url(#how-it-works-arrow)"/>
+<path d="M444 230 V262" stroke="#91949e" stroke-dasharray="5,4" marker-end="url(#how-it-works-arrow)"/>
+<path d="M544 294 H632 a8 8 0 0 0 8 -8 V202" stroke="#91949e" stroke-dasharray="5,4" marker-end="url(#how-it-works-arrow)"/>
+<path d="M704 145 H716 a8 8 0 0 0 8 -8 V96 a8 8 0 0 1 8 -8 H744" stroke="#91949e" marker-end="url(#how-it-works-arrow)"/>
+<path d="M704 164 H744" stroke="#4b69ea" marker-end="url(#how-it-works-arrow-accent)"/>
+<path d="M704 183 H716 a8 8 0 0 1 8 8 V232 a8 8 0 0 0 8 8 H744" stroke="#91949e" marker-end="url(#how-it-works-arrow)"/>
+</g>
+
+<!-- connector labels, each with a mask and a gap above its line -->
+<g font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e" text-anchor="middle">
+<rect x="308" y="142" width="32" height="14" rx="2" fill="#0b0e1a"/><text x="324" y="153">MISS</text>
+<rect x="392" y="52" width="96" height="14" rx="2" fill="#0b0e1a"/><text x="440" y="63">HIT, NO FETCH</text>
+<rect x="452" y="238" width="88" height="14" rx="2" fill="#0b0e1a"/><text x="496" y="249">SEARCH FAILS</text>
+</g>
+
+<!-- 1. command in -->
+<rect x="32" y="126" width="104" height="76" rx="6" fill="#0b0e1a"/>
+<rect x="32" y="126" width="104" height="76" rx="6" fill="#91949e" fill-opacity="0.1" stroke="#91949e" stroke-opacity="0.6"/>
+<text x="84" y="158" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Command</text>
+<text x="84" y="177" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">xq &lt;verb&gt;</text>
+<text x="84" y="192" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">id or query</text>
+
+<!-- 2. local cache -->
+<rect x="176" y="126" width="128" height="76" rx="6" fill="#0b0e1a"/>
+<rect x="176" y="126" width="128" height="76" rx="6" fill="#eef0f6" fill-opacity="0.05" stroke="#91949e"/>
+<text x="240" y="158" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Local cache</text>
+<text x="240" y="177" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">SQLite</text>
+<text x="240" y="192" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">10 min to 24 h</text>
+
+<!-- 3. public upstreams, in fallback order -->
+<rect x="344" y="98" width="200" height="132" rx="6" fill="#0b0e1a"/>
+<rect x="344" y="98" width="200" height="132" rx="6" fill="#111521" stroke="#eef0f6" stroke-opacity="0.55"/>
+<text x="360" y="124" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Public upstreams</text>
+<line x1="360" y1="134" x2="528" y2="134" stroke="#212533"/>
+<circle cx="368" cy="152" r="9" fill="none" stroke="#91949e"/>
+<text x="368" y="156" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#eef0f6">1</text>
+<text x="386" y="156" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#eef0f6">FxTwitter v2</text>
+<text x="386" y="171" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">keyless API</text>
+<circle cx="368" cy="192" r="9" fill="none" stroke="#91949e"/>
+<text x="368" y="196" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#eef0f6">2</text>
+<text x="386" y="196" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#eef0f6">X syndication CDN</text>
+<text x="386" y="211" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">fallback, get only</text>
+
+<!-- optional: logged-in browser -->
+<rect x="344" y="262" width="200" height="64" rx="6" fill="#0b0e1a"/>
+<rect x="344" y="262" width="200" height="64" rx="6" fill="#eef0f6" fill-opacity="0.03" stroke="#91949e" stroke-opacity="0.7" stroke-dasharray="5,4"/>
+<text x="444" y="284" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#eef0f6">Logged-in browser</text>
+<text x="444" y="300" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">search only, off by default</text>
+<text x="444" y="315" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">--browser-fallback</text>
+
+<!-- 4. one post record -->
+<rect x="584" y="126" width="120" height="76" rx="6" fill="#0b0e1a"/>
+<rect x="584" y="126" width="120" height="76" rx="6" fill="#111521" stroke="#eef0f6" stroke-opacity="0.55"/>
+<text x="644" y="158" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Post record</text>
+<text x="644" y="177" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">normalised</text>
+<text x="644" y="192" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">saved to cache</text>
+
+<!-- 5. three outputs -->
+<rect x="744" y="56" width="184" height="64" rx="6" fill="#0b0e1a"/>
+<rect x="744" y="56" width="184" height="64" rx="6" fill="#111521" stroke="#eef0f6" stroke-opacity="0.55"/>
+<text x="836" y="80" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Human view</text>
+<text x="836" y="97" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">on a terminal</text>
+<text x="836" y="111" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">drawn with rich</text>
+
+<rect x="744" y="132" width="184" height="64" rx="6" fill="#0b0e1a"/>
+<rect x="744" y="132" width="184" height="64" rx="6" fill="#4b69ea" fill-opacity="0.16" stroke="#4b69ea"/>
+<text x="836" y="156" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Agent format</text>
+<text x="836" y="173" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">piped, or --plain</text>
+<text x="836" y="187" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">line per post + footer</text>
+
+<rect x="744" y="208" width="184" height="64" rx="6" fill="#0b0e1a"/>
+<rect x="744" y="208" width="184" height="64" rx="6" fill="#111521" stroke="#eef0f6" stroke-opacity="0.55"/>
+<text x="836" y="232" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">JSON and export</text>
+<text x="836" y="249" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">--json</text>
+<text x="836" y="263" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">xq export</text>
+
+<!-- legend strip -->
+<line x1="32" y1="346" x2="928" y2="346" stroke="#212533"/>
+<g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">
+<line x1="32" y1="368" x2="60" y2="368" stroke="#91949e" stroke-width="1.5"/>
+<text x="68" y="372">Every read</text>
+<line x1="170" y1="368" x2="198" y2="368" stroke="#91949e" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="206" y="372">Optional or fallback</text>
+<rect x="372" y="361" width="28" height="14" rx="3" fill="#4b69ea" fill-opacity="0.16" stroke="#4b69ea"/>
+<text x="408" y="372">What agents read</text>
+</g>
+</svg>

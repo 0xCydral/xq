@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting and FAQ
+    url: https://github.com/0xCydral/xq#troubleshooting-and-faq
+    about: Upstream 503s and rate limits, not_found versus upstream_404_unconfirmed, stale cache, search failing while get works, and plain output are covered there.

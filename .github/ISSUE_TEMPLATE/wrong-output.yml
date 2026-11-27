@@ -1,0 +1,78 @@
+name: Wrong output
+description: xq printed output that does not match the post, or a status that does not fit what happened.
+title: "Wrong output: "
+labels: ["wrong-output"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form when xq ran to the end but the result is wrong: missing text, wrong counts, a post reported as `not_found` that exists, or a status that misleads an agent.
+        Read posts you can share publicly. Check first that the post is still there, because upstream data changes. Do not paste cookies, tokens or a full `XQ_CDP_URL`.
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran.
+      render: shell
+      placeholder: xq get 2105721434807083061 --plain
+    validations:
+      required: true
+  - type: input
+    id: post
+    attributes:
+      label: Post id or URL
+      description: The post, profile or query that gave the wrong output.
+      placeholder: https://x.com/ClaudeDevs/status/2105721434807083061
+    validations:
+      required: true
+  - type: input
+    id: footer
+    attributes:
+      label: Footer line
+      description: The last line of the output, starting with `#`.
+      placeholder: "# ok cmd=get n=1 src=fx cache=miss ms=842"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What the post, or X itself, shows. Link the post if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What xq printed. Paste the lines that are wrong.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: view
+    attributes:
+      label: Which output was it?
+      options:
+        - Agent format (piped or --plain)
+        - Rich view in a terminal
+        - JSON (--json)
+    validations:
+      required: true
+  - type: dropdown
+    id: fresh
+    attributes:
+      label: Did `--fresh` give the same result?
+      description: The cache can serve an older copy. `--fresh` bypasses it.
+      options:
+        - "Yes, the same"
+        - "No, it was right with --fresh"
+        - "Not tried"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The commit of your checkout, or `0.1.0` for a build of this version.
+    validations:
+      required: true

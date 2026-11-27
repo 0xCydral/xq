@@ -1,0 +1,68 @@
+name: Bug report
+description: xq crashed, hung or printed a traceback.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For output that looks wrong but did not crash, use the "Wrong output" form instead. A footer that says `failed` with a 503, a timeout or a rate limit usually means an upstream is down, and the footer's `hint` says what to do.
+        Do not paste cookies, tokens or a full `XQ_CDP_URL`. It carries a browser session id.
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran, including any `XQ_*` variables except secrets.
+      render: shell
+      placeholder: xq search 'from:theo' --browser-fallback
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or traceback
+      description: Everything the command printed, including standard error and the footer line.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and OS
+      placeholder: Python 3.12, Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Installed with pip from a checkout
+        - python3 xq.py from a checkout
+        - ./xq from a checkout
+    validations:
+      required: true
+  - type: dropdown
+    id: rich
+    attributes:
+      label: Is rich installed?
+      options:
+        - "Yes"
+        - "No"
+        - "Not sure"
+    validations:
+      required: true
+  - type: checkboxes
+    id: tests
+    attributes:
+      label: Checks
+      options:
+        - label: "`python test_xq.py` passes on my checkout."
+          required: false
