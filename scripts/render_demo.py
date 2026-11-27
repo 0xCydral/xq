@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
-"""Capture an offline xq read and render the README demo deterministically.
+"""Render docs/assets/demo.gif from the recorded real output in demo_transcript.json.
 
-Run ``python3 scripts/render_demo.py`` to rebuild the GIF from the checked-in
-transcript. Run ``python3 scripts/render_demo.py --capture`` to repeat the real
-loopback-fixture capture and replace the transcript. Rendering needs Pillow;
-capture and checks use the xq standard-library runtime.
+The renderer runs no xq code and makes no network or model call. It only draws
+the stdout already stored in the transcript.
+
+    python3 scripts/render_demo.py          # rebuild docs/assets/demo.gif
+    python3 scripts/render_demo.py --check  # decode, verify, and compare to a fresh render
+
+Needs Pillow. Byte-for-byte reproducibility holds for the same Pillow version and
+the same installed fonts (the fonts in use are printed).
 """
-
 import argparse
-import hashlib
 import io
 import json
-import os
 import re
-import subprocess
 import sys
-import tempfile
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -25,272 +22,289 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 TRANSCRIPT = ROOT / "scripts" / "demo_transcript.json"
 GIF = ROOT / "docs" / "assets" / "demo.gif"
-FIXTURE = ROOT / "fixtures" / "fx_status_theo.json"
-POST_ID = "2107615261893464226"
-COMMAND = f"python3 xq.py get {POST_ID} --stats"
-REBUILD_COMMAND = "python3 scripts/render_demo.py --capture"
-WIDTH, BAR, PAD, FONT_SIZE, LINE = 920, 40, 24, 18, 28
-BG, CHROME, TEXT, MUTED, PROMPT, FOOTER = (
-    (13, 17, 23), (22, 27, 34), (201, 209, 217), (125, 133, 144),
-    (63, 185, 80), (88, 196, 220),
-)
-FONT = ImageFont.load_default(size=FONT_SIZE)
+
+W, H = 1000, 640
+STEP_MS = 40          # animation frame interval
+HOLD_MS = 3000        # final frame hold
+ANIM_END = 7.5        # seconds until the final state is reached
+MAX_BYTES = 3 * 1024 * 1024
+
+# depager "Crimson Black": black ground, white ink, crimson only for the live/read state.
+BG = (0, 0, 0)
+CARD = (10, 10, 10)
+LINE = (38, 38, 38)
+INK = (255, 255, 255)
+MUTED = (140, 140, 140)
+DIM = (96, 96, 96)
+CRIMSON = (220, 20, 60)
+
+SANS = ["/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+SANS_BOLD = ["/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+MONO = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/hack/Hack-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"]
+SANS_FALLBACK = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+EMOJI = ["/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"]
+
+FONTS_USED = []
 
 
-def compact_newlines(text):
-    return str(text).replace("\r\n", "\n").replace("\n", "↵")
+def load(paths, size, **kw):
+    for p in paths:
+        if Path(p).exists():
+            if p not in FONTS_USED:
+                FONTS_USED.append(p)
+            return ImageFont.truetype(p, size, **kw)
+    return ImageFont.load_default(size)  # deterministic Pillow built-in fallback
 
 
-def sanitize_output(raw, fixture):
-    status = fixture["status"]
-    author = status["author"]["screen_name"]
-    quote = status.get("quote") or {}
-    replacements = [
-        (compact_newlines(status.get("text", "")),
-         "A coding assistant generated five UI mockups and rendered them in the thread."),
-    ]
-    if quote:
-        replacements.append((
-            compact_newlines(quote.get("text", "")),
-            "A coding tool added in-app visualizations, with a contributor credited for the work.",
-        ))
-    output = raw
-    for source, neutral in replacements:
-        output = output.replace(source, neutral)
-    output = re.sub(rf"@{re.escape(author)}\b", "[author]", output, flags=re.IGNORECASE)
-    if quote and quote["author"]["screen_name"].lower() != author.lower():
-        output = re.sub(rf"@{re.escape(quote['author']['screen_name'])}\b", "[quoted author]", output,
-                        flags=re.IGNORECASE)
-    output = re.sub(r"(?i)\b(?:token|secret|password|api[_-]?key)\s*[:=]\s*\S+", "[redacted]", output)
-    output = re.sub(r"(?i)\bBearer\s+\S+", "[redacted]", output)
-    output = re.sub(r"(?:/home|/Users|/media)/[^\s|]+", "[path]", output)
-    output = re.sub(r"[A-Za-z]:\\Users\\[^\s|]+", "[path]", output)
-    return output.rstrip() + "\n"
+F_POST = load(SANS, 32)
+F_QUOTE = load(SANS, 20)
+F_HEAD = load(MONO, 16)
+F_SMALL = load(MONO, 14)
+F_CHIP = load(MONO, 16)
+F_STATE = load(SANS_BOLD, 14)
+F_EMOJI = load(EMOJI, 109) if Path(EMOJI[0]).exists() else None
+
+PAD = 36
+CARD_BOX = (24, 56, W - 24, H - 24)
+TEXT_X = CARD_BOX[0] + PAD
+TEXT_W = CARD_BOX[2] - CARD_BOX[0] - 2 * PAD
 
 
-def wrap_line(text, max_width):
-    """Wrap at spaces without clipping long tokens, using the rendered font width."""
-    lines = []
-    remaining = text
-    while FONT.getlength(remaining) > max_width:
-        end = 1
-        while end < len(remaining) and FONT.getlength(remaining[:end + 1]) <= max_width:
-            end += 1
-        split = remaining.rfind(" ", 0, end + 1)
-        if split < max_width // 3:
-            split = end
-        lines.append(remaining[:split].rstrip())
-        remaining = remaining[split:].lstrip()
-    lines.append(remaining)
+# ---- transcript -----------------------------------------------------------
+
+def load_transcript():
+    t = json.loads(TRANSCRIPT.read_text(encoding="utf-8"))
+    for key in ("schema_version", "captured_at", "command", "exit_code", "stdout",
+                "stderr", "network", "provenance", "rebuild_command"):
+        assert key in t, f"transcript missing {key}"
+    return t
+
+
+def parse(stdout):
+    """Split the real stdout into the fields the card draws. Fails loudly on a shape change."""
+    lines = stdout.rstrip("\n").split("\n")
+    assert len(lines) == 4, f"expected 4 stdout lines, got {len(lines)}"
+    m = re.match(r"^(\d+) (@\w+) (\d{4}-\d\d-\d\d \d\d:\d\d) (L\S+ R\S+ C\S+ V\S+) (\+\S+) q:(\d+) \| (.*)$", lines[0])
+    assert m, "post line has an unexpected shape"
+    pid, handle, ts, counts, flag, qid, body = m.groups()
+    q = re.match(r"^  > q (\d+) (@\w+): (.*)$", lines[1])
+    assert q, "quote line has an unexpected shape"
+    media = re.match(r"^  media: (.*)$", lines[2])
+    assert media, "media line has an unexpected shape"
+    assert lines[3].startswith("# ok "), "footer is not an ok footer"
+    # Two beats: the post splits at its sentence boundary, verbatim.
+    first, sep, second = body.partition(". ")
+    assert sep, "post body has no sentence boundary"
+    beats = [first + ".", second]
+    assert " ".join(beats) == body
+    return {"meta": f"{pid}  {handle}  {ts}  {counts}", "beats": beats, "flag": flag,
+            "quote_head": f"q {q.group(1)}  {q.group(2)}", "quote": q.group(3),
+            "media": media.group(1), "footer": lines[3]}
+
+
+# ---- drawing --------------------------------------------------------------
+
+def is_emoji(ch):
+    return ord(ch) >= 0x1F000
+
+
+_FALLBACK = {}
+
+
+def face(ch, font):
+    """Noto Sans has no U+21B5 (the real quote text uses it), so draw it from DejaVu Sans."""
+    if ch != "↵":
+        return font
+    if font.size not in _FALLBACK:
+        _FALLBACK[font.size] = load(SANS_FALLBACK, font.size)
+    return _FALLBACK[font.size]
+
+
+def text_len(s, font):
+    total = 0.0
+    for ch in s:
+        total += font.size * 1.15 if is_emoji(ch) else face(ch, font).getlength(ch)
+    return total
+
+
+def wrap(text, font, width):
+    lines, cur = [], ""
+    for word in text.split(" "):
+        trial = word if not cur else cur + " " + word
+        if cur and text_len(trial, font) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    lines.append(cur)
     return lines
 
 
-def wrap_output(text, prefix=""):
-    lines = []
-    for source in text.rstrip("\n").split("\n"):
-        lines.extend(wrap_line(prefix + source if not lines else source, WIDTH - PAD * 2))
-    return lines
+def draw_text(img, xy, s, font, fill):
+    d = ImageDraw.Draw(img)
+    x, y = xy
+    run = ""
+    for ch in s + "\0":
+        if ch != "\0" and not is_emoji(ch) and face(ch, font) is font:
+            run += ch
+            continue
+        if run:
+            d.text((x, y), run, font=font, fill=fill)
+            x += font.getlength(run)
+            run = ""
+        if ch != "\0" and not is_emoji(ch):
+            alt = face(ch, font)
+            d.text((x, y), ch, font=alt, fill=fill)
+            x += alt.getlength(ch)
+        elif ch != "\0":
+            size = int(font.size * 1.1)
+            if F_EMOJI is not None:
+                tile = Image.new("RGBA", (136, 128), (0, 0, 0, 0))
+                ImageDraw.Draw(tile).text((0, 0), ch, font=F_EMOJI, embedded_color=True)
+                tile = tile.crop(tile.getbbox()).resize((size, size), Image.LANCZOS)
+                img.paste(tile, (int(x), int(y + font.size * 0.12)), tile)
+            x += font.size * 1.15
 
 
-def draw_terminal(lines, cursor, height):
-    image = Image.new("RGB", (WIDTH, height), BG)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, WIDTH, BAR), fill=CHROME)
-    draw.text((PAD, BAR // 2), "xq", font=FONT, fill=TEXT, anchor="lm")
-    draw.text((WIDTH - PAD, BAR // 2), "recorded fixture | offline", font=FONT, fill=MUTED, anchor="rm")
-    for index, line in enumerate(lines):
-        y = BAR + PAD + index * LINE
-        color = FOOTER if line.startswith("# ") else PROMPT if line.startswith("$ ") else TEXT
-        draw.text((PAD, y), line, font=FONT, fill=color)
-    if cursor and lines:
-        y = BAR + PAD + (len(lines) - 1) * LINE
-        x = PAD + FONT.getlength(lines[-1]) + 3
-        draw.rectangle((x, y + 3, x + 9, y + 21), fill=TEXT)
-    return image
+def reveal(lines, n):
+    """Yield (line, visible_text) for the first n characters across wrapped lines."""
+    out = []
+    for line in lines:
+        out.append(line[:max(n, 0)])
+        n -= len(line) + 1
+    return out
 
 
-def make_timeline(transcript):
-    command = "$ " + transcript["command"]
-    output = wrap_output(transcript["output"])
-    frames = [([], 300, False)]
-    for end in range(2, len(command) + 1, 2):
-        frames.append(([command[:end]], 70, True))
-    frames.append(([command], 300, True))
-    visible = [command]
-    for index, line in enumerate(output):
-        visible.append(line)
-        frames.append((list(visible), 2400 if index == len(output) - 1 else 220, False))
-    return frames
+def prog(t, start, dur):
+    return min(max((t - start) / dur, 0.0), 1.0)
+
+
+# Timeline in seconds: (start, duration) per element.
+T = {"meta": (0.3, 0.8), "b1": (1.2, 1.2), "b2": (2.5, 1.7), "qhead": (4.4, 0.2),
+     "qtext": (4.7, 1.2), "chip": (6.1, 0.2), "footer": (6.4, 1.0)}
+
+
+def frame(p, t):
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    d.text((CARD_BOX[0], 28), "$ " + p["command"], font=F_SMALL, fill=DIM, anchor="lm")
+    d.rounded_rectangle(CARD_BOX, 14, fill=CARD, outline=LINE)
+
+    # state: crimson live dot (blinks while reading), steady READ at the end
+    done = t >= ANIM_END
+    label = "READ" if done else "LIVE"
+    sx = CARD_BOX[2] - PAD
+    d.text((sx, 94), label, font=F_STATE, fill=CRIMSON, anchor="rm")
+    lw = F_STATE.getlength(label)
+    if done or int(t * 1000 / 400) % 2 == 0:
+        cx, cy = sx - lw - 14, 94
+        d.ellipse((cx - 5, cy - 5, cx + 5, cy + 5), fill=CRIMSON)
+
+    # metadata row
+    n = int(len(p["meta"]) * prog(t, *T["meta"]))
+    d.text((TEXT_X, 94), p["meta"][:n], font=F_HEAD, fill=MUTED, anchor="lm")
+    d.line((TEXT_X, 122, CARD_BOX[2] - PAD, 122), fill=LINE)
+
+    # post text, two beats
+    y = 146
+    for key, beat in zip(("b1", "b2"), p["beats"]):
+        lines = wrap(beat, F_POST, TEXT_W)
+        n = int((len(beat) + 1) * prog(t, *T[key]))
+        for line, shown in zip(lines, reveal(lines, n)):
+            if shown:
+                draw_text(img, (TEXT_X, y), shown, F_POST, INK)
+            y += 44
+
+    # quoted post, nested card
+    qx0, qy0, qx1 = TEXT_X, 318, CARD_BOX[2] - PAD
+    qlines = wrap(p["quote"], F_QUOTE, qx1 - qx0 - 40)
+    qy1 = qy0 + 62 + 30 * len(qlines)
+    if t >= T["qhead"][0]:
+        d.rounded_rectangle((qx0, qy0, qx1, qy1), 10, fill=BG, outline=LINE)
+        n = int(len(p["quote_head"]) * prog(t, *T["qhead"]))
+        d.text((qx0 + 20, qy0 + 26), p["quote_head"][:n], font=F_SMALL, fill=MUTED, anchor="lm")
+        n = int((len(p["quote"]) + 1) * prog(t, *T["qtext"]))
+        qy = qy0 + 48
+        for shown in reveal(qlines, n):
+            if shown:
+                draw_text(img, (qx0 + 20, qy), shown, F_QUOTE, INK)
+            qy += 30
+
+    # media chip
+    cy0 = qy1 + 26
+    if t >= T["chip"][0]:
+        chip = p["media"]
+        cw = F_CHIP.getlength(chip) + 32
+        d.rounded_rectangle((TEXT_X, cy0, TEXT_X + cw, cy0 + 34), 17, outline=MUTED)
+        d.text((TEXT_X + 16, cy0 + 17), chip, font=F_CHIP, fill=INK, anchor="lm")
+        d.text((TEXT_X + cw + 14, cy0 + 17), "media", font=F_SMALL, fill=DIM, anchor="lm")
+
+    # real footer, typed last
+    n = int(len(p["footer"]) * prog(t, *T["footer"]))
+    d.text((TEXT_X, 582), p["footer"][:n], font=F_SMALL, fill=MUTED, anchor="lm")
+    return img
 
 
 def render_bytes(transcript):
-    timeline = make_timeline(transcript)
-    height = BAR + PAD * 2 + max(len(lines) for lines, _, _ in timeline) * LINE
-    frames = [draw_terminal(lines, cursor, height) for lines, _, cursor in timeline]
-    palette = frames[-1].convert("P", palette=Image.ADAPTIVE, colors=64)
-    quantized = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
-    buffer = io.BytesIO()
-    quantized[0].save(
-        buffer, format="GIF", save_all=True, append_images=quantized[1:],
-        duration=[duration for _, duration, _ in timeline], loop=0, optimize=True, disposal=1,
-    )
-    return buffer.getvalue()
+    p = parse(transcript["stdout"])
+    p["command"] = transcript["command"]
+    times = [i * STEP_MS / 1000 for i in range(int(ANIM_END * 1000 / STEP_MS))]
+    frames = [frame(p, t) for t in times] + [frame(p, ANIM_END)]
+    durations = [STEP_MS] * len(times) + [HOLD_MS]
+    pal = frames[-1].quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pframes = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
+    buf = io.BytesIO()
+    pframes[0].save(buf, format="GIF", save_all=True, append_images=pframes[1:],
+                    duration=durations, loop=0, optimize=False, disposal=1)
+    return buf.getvalue()
 
 
-def inspect_gif(data):
-    with Image.open(io.BytesIO(data)) as image:
-        assert image.format == "GIF", "demo is not a GIF"
-        width, height = image.size
-        durations = []
-        for frame in range(image.n_frames):
-            image.seek(frame)
-            image.load()
-            durations.append(image.info.get("duration", 0))
-    return width, height, durations
-
-
-def validate_transcript(transcript):
-    assert transcript["command"] == COMMAND
-    assert transcript["rebuild_command"] == REBUILD_COMMAND
-    assert transcript["output"].splitlines()[-1].startswith("# ok cmd=get n=1 src=fx cache=miss ms=")
-    assert "@" not in transcript["output"], "demo contains an account handle"
-    assert not re.search(r"/(?:home|Users|media)/|[A-Za-z]:\\Users\\", json.dumps(transcript))
-
+# ---- check ----------------------------------------------------------------
 
 def check():
-    transcript = json.loads(TRANSCRIPT.read_text(encoding="utf-8"))
-    validate_transcript(transcript)
+    t = load_transcript()
+    assert t["exit_code"] == 0 and t["stderr"] == "", "recorded run was not clean"
     data = GIF.read_bytes()
-    width, height, durations = inspect_gif(data)
-    assert 800 <= width <= 1000, f"width out of range: {width}"
-    assert len(data) < 2 * 1024 * 1024, f"GIF exceeds 2 MiB: {len(data)} bytes"
-    assert len(durations) > 1, "GIF is not animated"
-    assert 5000 <= sum(durations) <= 15000, f"duration out of range: {sum(durations)} ms"
-    assert 2000 <= durations[-1] <= 3000, f"final hold out of range: {durations[-1]} ms"
-    assert render_bytes(transcript) == data, "GIF is stale; run python3 scripts/render_demo.py"
-    assert render_bytes(transcript) == data, "render is not deterministic"
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert '[![Animated xq get reading a recorded post fixture' in readme, "README demo link is missing"
-    assert transcript["command"] in readme, "README command is missing"
-    assert transcript["output"].rstrip() in readme, "README text equivalent is missing"
-    print(f"check: ok; {width}x{height}; {len(durations)} frames; {sum(durations) / 1000:.2f}s; "
-          f"final hold {durations[-1] / 1000:.2f}s; {len(data)} bytes")
-
-
-def capture():
-    fixture_bytes = FIXTURE.read_bytes()
-    fixture = json.loads(fixture_bytes)
-    requests = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            requests.append(self.path)
-            if self.path != f"/2/status/{POST_ID}":
-                self.send_error(404)
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(fixture_bytes)))
-            self.end_headers()
-            self.wfile.write(fixture_bytes)
-
-        def log_message(self, *_):
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        with tempfile.TemporaryDirectory(prefix="xq-demo-") as home:
-            env = {
-                "PATH": os.defpath, "HOME": home, "TMPDIR": home, "PYTHONUTF8": "1",
-                "PYTHONIOENCODING": "utf-8", "LC_ALL": "C.UTF-8", "XQ_HOME": home,
-                "XQ_DB": os.path.join(home, "demo.db"), "XQ_SESSION_FALLBACK": "0",
-                "XQ_FX_BASE": f"http://127.0.0.1:{server.server_port}/2",
-            }
-            result = subprocess.run(
-                ["python3", "xq.py", "get", POST_ID, "--stats"], cwd=ROOT, env=env,
-                capture_output=True, text=True, timeout=10, check=False,
-            )
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
-    assert result.returncode == 0, f"xq capture failed: {result.stderr.strip()}"
-    assert requests == [f"/2/status/{POST_ID}"], f"unexpected fixture requests: {requests}"
-    transcript = {
-        "title": "Read one post from a recorded FxTwitter fixture",
-        "command": COMMAND,
-        "action": "Run xq against a loopback server serving a checked-in single-post fixture, "
-                  "with a temporary store and browser fallback disabled.",
-        "fixture_sha256": hashlib.sha256(fixture_bytes).hexdigest(),
-        "output": sanitize_output(result.stdout, fixture),
-        "sanitization": [
-            "Account handles were replaced with role labels.",
-            "Post and quoted-post text were replaced with neutral summaries.",
-            "The real status footer and elapsed milliseconds were retained.",
-        ],
-        "rebuild_command": REBUILD_COMMAND,
-    }
-    validate_transcript(transcript)
-    TRANSCRIPT.write_text(json.dumps(transcript, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    GIF.parent.mkdir(parents=True, exist_ok=True)
-    GIF.write_bytes(render_bytes(transcript))
-    print("capture: ok; one loopback fixture request; no live account or browser fallback")
-    print(transcript["output"].splitlines()[-1])
-
-
-def selftest():
-    fixture = {
-        "status": {
-            "text": "Private draft from @sample_author",
-            "author": {"screen_name": "sample_author"},
-            "quote": {"text": "Reply from @sample_quote", "author": {"screen_name": "sample_quote"}},
-        },
-    }
-    raw = ("2107615261893464226 @sample_author | Private draft from @sample_author\n"
-           "  > q 1 @sample_quote: Reply from @sample_quote\n"
-           "  token=hidden /home/example/private\n"
-           "# ok cmd=get n=1 src=fx cache=miss ms=7\n")
-    clean = sanitize_output(raw, fixture)
-    assert "sample_author" not in clean and "sample_quote" not in clean
-    assert "Private draft" not in clean and "hidden" not in clean and "/home/" not in clean
-    assert clean.startswith("2107615261893464226 [author] | A coding assistant")
-    assert clean.endswith("# ok cmd=get n=1 src=fx cache=miss ms=7\n")
-    wrapped = wrap_line("alpha beta gamma " * 20, 180)
-    assert len(wrapped) > 1 and all(FONT.getlength(line) <= 180 for line in wrapped)
-    transcript = json.loads(TRANSCRIPT.read_text(encoding="utf-8"))
-    validate_transcript(transcript)
-    timeline = make_timeline(transcript)
-    assert 5000 <= sum(duration for _, duration, _ in timeline) <= 15000
-    assert 2000 <= timeline[-1][1] <= 3000
-    assert render_bytes(transcript) == render_bytes(transcript)
-    print("selftest: ok; sanitize, wrap, timing, deterministic GIF")
+    assert len(data) < MAX_BYTES, f"GIF is {len(data)} bytes, limit {MAX_BYTES}"
+    im = Image.open(io.BytesIO(data))
+    assert im.size == (W, H), f"size {im.size}"
+    total, last, n = 0, 0, 0
+    for i in range(im.n_frames):
+        im.seek(i)
+        im.convert("RGB").load()  # full decode of every frame
+        last = im.info.get("duration", 0)
+        total += last
+        n += 1
+    assert n == im.n_frames and n > 1, "frame count mismatch"
+    assert last >= 2500, f"final hold {last} ms is under 2500"
+    assert 9000 <= total <= 11000, f"duration {total} ms is outside 9-11 s"
+    assert render_bytes(t) == data, "GIF is stale; run python3 scripts/render_demo.py"
+    print(f"frames={n} size={W}x{H} bytes={len(data)} duration={total}ms final_hold={last}ms")
+    print("fonts: " + ", ".join(FONTS_USED))
+    print("RESULT pass")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    action = parser.add_mutually_exclusive_group()
-    action.add_argument("--capture", action="store_true", help="recapture the loopback fixture transcript")
-    action.add_argument("--check", action="store_true", help="decode and validate the checked-in GIF")
-    action.add_argument("--selftest", action="store_true", help="run plain logic assertions")
-    args = parser.parse_args()
-    if args.capture:
-        capture()
-    elif args.check:
-        check()
-    elif args.selftest:
-        selftest()
-    else:
-        transcript = json.loads(TRANSCRIPT.read_text(encoding="utf-8"))
-        validate_transcript(transcript)
-        data = render_bytes(transcript)
-        GIF.parent.mkdir(parents=True, exist_ok=True)
-        GIF.write_bytes(data)
-        width, height, durations = inspect_gif(data)
-        print(f"wrote docs/assets/demo.gif; {width}x{height}; {len(durations)} frames; "
-              f"{sum(durations) / 1000:.2f}s; {len(data)} bytes")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--check", action="store_true", help="verify the committed GIF without writing")
+    a = ap.parse_args()
+    if a.check:
+        try:
+            check()
+        except AssertionError as e:
+            print(f"RESULT fail: {e}")
+            return 1
+        return 0
+    data = render_bytes(load_transcript())
+    GIF.parent.mkdir(parents=True, exist_ok=True)
+    GIF.write_bytes(data)
+    print(f"wrote {GIF.relative_to(ROOT)} ({len(data)} bytes)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

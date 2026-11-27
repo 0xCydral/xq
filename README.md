@@ -4,21 +4,20 @@ xq is a compact, cache-backed X/Twitter reader for people and AI agents. It retu
 
 The runtime uses only the Python standard library. No X credentials or API keys are required for normal reads.
 
-[![Animated xq get reading a recorded post fixture, with quote, media details, and a successful status footer](docs/assets/demo.gif)](docs/assets/demo.gif)
+[![Animated card showing the real output of xq get on one public post: its metadata, text, quoted post, an 11-second 2278x1762 video, and the ok status footer](docs/assets/demo.gif)](docs/assets/demo.gif)
 
-Running `python3 xq.py get 2107615261893464226 --stats` against a loopback server serving a checked-in fixture prints the sanitized post, quote, media summary, and real `# ok` footer without using a live account.
+The animation replays the real output of `python3 xq.py get 2107615261893464226 --stats --fresh`, captured on 2026-11-25. Posts, counts and timings come from X as it was that day, so live results can change. The GIF is drawn from the recorded stdout in `scripts/demo_transcript.json` and runs no xq code; rebuild it with `python3 scripts/render_demo.py`.
 
 <details>
 <summary>Text equivalent</summary>
 
-Recorded fixture output, with account handles and post text sanitized:
+Exact stdout of the captured run (exit code 0, empty stderr):
 
 ```text
-$ python3 xq.py get 2107615261893464226 --stats
-2107615261893464226 [author] 2026-10-06 23:33 L2732 R44 C143 V150k +vid q:2107269392874782873 | A coding assistant generated five UI mockups and rendered them in the thread.
-  > q 2107269392874782873 [author]: A coding tool added in-app visualizations, with a contributor credited for the work.
+2107615261893464226 @theo 2026-10-06 23:33 L2725 R44 C141 V155k +vid q:2107269392874782873 | Holy shit this is incredible for in-app mocks of UI changes. Opus 5.5 just made real mocks for 5 different treatments and rendered them in-thread 🤯
+  > q 2107269392874782873 @theo: We just shipped in-app visualization capabilities in T3 Code. This enables agents to build cool dynamic experiences within the thread.↵↵Huge shoutout to @davis7 for pushing us on this (and building most of it). Didn't expect to dig it so much.
   media: vid 11s 2278x1762
-# ok cmd=get n=1 src=fx cache=miss ms=77 up=10120B req=1
+# ok cmd=get n=1 src=fx cache=miss ms=332 up=10120B req=1
 ```
 
 </details>

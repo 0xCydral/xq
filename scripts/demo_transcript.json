@@ -1,13 +1,15 @@
 {
-  "title": "Read one post from a recorded FxTwitter fixture",
-  "command": "python3 xq.py get 2107615261893464226 --stats",
-  "action": "Run xq against a loopback server serving a checked-in single-post fixture, with a temporary store and browser fallback disabled.",
-  "fixture_sha256": "550ddf9966b7d6a99e5b116366e4c7c853244399d4226ffc0226ef47e77c907f",
-  "output": "2107615261893464226 [author] 2026-10-06 23:33 L2732 R44 C143 V150k +vid q:2107269392874782873 | A coding assistant generated five UI mockups and rendered them in the thread.\n  > q 2107269392874782873 [author]: A coding tool added in-app visualizations, with a contributor credited for the work.\n  media: vid 11s 2278x1762\n# ok cmd=get n=1 src=fx cache=miss ms=77 up=10120B req=1\n",
-  "sanitization": [
-    "Account handles were replaced with role labels.",
-    "Post and quoted-post text were replaced with neutral summaries.",
-    "The real status footer and elapsed milliseconds were retained."
-  ],
-  "rebuild_command": "python3 scripts/render_demo.py --capture"
+  "schema_version": 1,
+  "captured_at": "2026-11-25",
+  "command": "python3 xq.py get 2107615261893464226 --stats --fresh",
+  "environment": {
+    "XQ_HOME": "/tmp/opencode/xq-live-home",
+    "XQ_SESSION_FALLBACK": "0"
+  },
+  "exit_code": 0,
+  "stdout": "2107615261893464226 @theo 2026-10-06 23:33 L2725 R44 C141 V155k +vid q:2107269392874782873 | Holy shit this is incredible for in-app mocks of UI changes. Opus 5.5 just made real mocks for 5 different treatments and rendered them in-thread 🤯\n  > q 2107269392874782873 @theo: We just shipped in-app visualization capabilities in T3 Code. This enables agents to build cool dynamic experiences within the thread.↵↵Huge shoutout to @davis7 for pushing us on this (and building most of it). Didn't expect to dig it so much.\n  media: vid 11s 2278x1762\n# ok cmd=get n=1 src=fx cache=miss ms=332 up=10120B req=1\n",
+  "stderr": "",
+  "network": "Live capture of the real public X post through xq's normal read path on 2026-11-25 (footer: src=fx, req=1). The renderer itself makes no network call and runs no xq code.",
+  "provenance": "Stdout, stderr and exit code are the unmodified files /tmp/opencode/xq-live.{stdout,stderr,exit} written by the command above. Nothing was sanitized, edited or synthesized. Live results can change.",
+  "rebuild_command": "python3 scripts/render_demo.py"
 }
