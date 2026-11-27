@@ -1783,7 +1783,7 @@ def hint_for(e):
     return e.hint or {"rate_limited": f"upstream rate limit; wait {e.retry_after or 30}s then retry",
             "bad_request": "upstream rejected the request; check the id, handle or query syntax",
             "parse": "upstream returned unexpected data; try `xq doctor`",
-            "upstream_404_unconfirmed": "fx answered 404 three times but its account pool is flaky, so this is NOT proof the object is gone; retry in a minute"
+            "upstream_404_unconfirmed": "fx answered 404, but its account pool is flaky, so this is NOT proof the object is gone; retry in a minute"
             }.get(e.kind, "upstream unreachable or erroring; retry in a minute or run `xq doctor`")
 
 
@@ -1867,7 +1867,7 @@ def main(argv=None, ctx=None, out=None):
     if argv[:1] == ["--selftest"]:
         import unittest
         here = os.path.dirname(os.path.abspath(__file__))
-        sys.path[:0] = [here, os.path.join(here, "tests")]
+        sys.path[:0] = [here]
         res = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromName("test_xq"))
         return 0 if res.wasSuccessful() else 1
     if argv[:1] == ["--argv0"]:

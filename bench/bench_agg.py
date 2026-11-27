@@ -1,4 +1,4 @@
-"""Aggregate the xq agent benchmark. Scores are fractions of the rubric (docs/xq-bench.md)."""
+"""Aggregate the xq agent benchmark. Scores are fractions of the task rubric, which is not in this repo."""
 BASE = 78_898  # subagent_tokens of an agent told to answer "OK" with no tools (same type, model, effort)
 
 # task: (score, subagent_tokens, tool_uses, duration_ms)
