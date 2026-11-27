@@ -31,7 +31,7 @@ xq reads X posts, threads, replies, quotes, profiles and search results from the
 - **People** get a readable terminal view, drawn with [rich](https://github.com/Textualize/rich), when the output is a terminal.
 - **AI agents** get one compact line per post and a status footer, when the output is piped or `--plain` is set. This is the point of the tool: a post costs few tokens, and the footer says whether the read worked.
 
-Fetched posts are kept in a local SQLite cache, so a repeat read needs no request. No X credentials or API keys are required for normal reads.
+Fetched posts are kept in a local SQLite cache, so a repeat read needs no request. You do not need X credentials or API keys for normal reads.
 
 This is the agent format for one post, taken from `fixtures/fx_conversation.json` through the offline test harness, with the text cut at 90 characters:
 
@@ -98,17 +98,17 @@ Give the agent the `xq` command and tell it to read the footer. The footer is th
 | `ok` | 0 | The read worked. `n` is the post count, `src` is where it came from (`fx`, `syn`, `session`, `cache`, or a mix) and `cache` is `miss` or `hit age=...`. |
 | `partial` | 2 | Some of the data arrived, as in `n=1/2`. `reason` and `hint` say which part failed. |
 | `failed` | 3 | Nothing arrived. `reason` is the cause and `tried` lists the upstreams, as in `fx:404,syn:network`. |
-| `not_found` | 5 | The post is missing or protected. `reason` is `deleted`, `suspended`, `protected` or `unknown`. |
+| `not_found` | 5 | Nothing matched. For a post, `reason` is `deleted`, `suspended`, `protected` or `unknown`. `show` and `raw` use `not_cached` for a post that is not in the local cache, and `article` uses `no_article` for a post without an article. |
 | usage error | 4 | The command line was wrong. The footer reads `# failed reason=usage hint=...`. |
 
 Real footers from the offline test harness:
 
 ```text
 # partial n=1/2 reason=network:2105721436270993609 cmd=get ms=2 hint=retry the ids that failed with a transient error
-# failed reason=upstream_404_unconfirmed tried=fx:404,syn:network cmd=get ms=3 hint=fx answered 404 three times but its account pool is flaky, so this is NOT proof the object is gone; retry in a minute
+# not_found id=2105721434807083061 reason=unknown cmd=get ms=2
 ```
 
-- **Read the footer, not the silence.** An empty body is not an answer. Only `not_found` means the post is gone.
+- **Read the footer, not the silence.** An empty body is not an answer. For a post, `not_found` with `deleted`, `suspended` or `protected` is the only status that says it is gone.
 - **`upstream_404_unconfirmed` is a failure, not proof.** FxTwitter answered 404 and nothing confirmed it. Retry in a minute.
 - **More results.** A listing footer can carry `more=@cXXXXXX`. Pass that handle to `xq more` for the next page.
 - **Retry hints.** `retry=<seconds>` appears when an upstream sent a rate limit with a wait time.
@@ -181,7 +181,7 @@ xq search 'from:theo' --all --max-pages 5
 
 Search reads the latest matching posts. `--top` tries engagement thresholds and sorts by likes. `--all` follows cursors up to `--max-pages`.
 
-FxTwitter can return an unconfirmed 404 when its account pool is unavailable. xq reports `upstream_404_unconfirmed`, not `not_found`, and retries that request.
+FxTwitter can return an unconfirmed 404 when its account pool is unavailable. xq reports `upstream_404_unconfirmed`, not `not_found`. Commands that use the pool, such as `thread` and `search`, retry the request after 2 s and 5 s first.
 
 ### Use the local cache
 
@@ -283,14 +283,16 @@ xq doctor --deep
 <details>
 <summary><b>The footer says <code>failed</code> with a 503, a timeout or a rate limit.</b></summary>
 
-An upstream is down or is limiting you. xq retries 5xx errors and timeouts, waiting 1 s and then 2 s, and it waits out a `Retry-After` of up to 5 s. A longer wait ends the read with `reason=rate_limited` and `retry=<seconds>`. Wait that long, or a minute for other errors, then run the command again. `xq doctor` shows which upstream answers.
+An upstream is down or is limiting you. xq retries 5xx errors and timeouts, waiting 1 s and then 2 s, and it waits out a `Retry-After` of up to 5 s. A longer wait, or a 429 with no `Retry-After`, ends the read with `reason=rate_limited`, plus `retry=<seconds>` when the upstream gave a wait time. Wait that long, or a minute for other errors, then run the command again. `xq doctor` shows which upstream answers.
 
 </details>
 
 <details>
 <summary><b>What is the difference between <code>not_found</code> and <code>upstream_404_unconfirmed</code>?</b></summary>
 
-`not_found` (exit 5) means the post is gone or protected, and an upstream confirmed it: the syndication CDN reported it missing, or FxTwitter said it is protected. The `reason` is `deleted`, `suspended`, `protected` or `unknown`. A 404 from FxTwitter alone is not proof, because its account pool answers 404 for live posts now and then. xq retries it, then reports `upstream_404_unconfirmed` as a failure (exit 3). Try again in a minute before you treat the post as deleted.
+`not_found` (exit 5) means nothing matched. For a post, an upstream confirmed it: the syndication CDN reported it missing, or FxTwitter said it is protected. The `reason` is `deleted`, `suspended`, `protected` or `unknown`. `show` and `raw` also use `not_cached`, and `article` uses `no_article`.
+
+A 404 from FxTwitter alone is not proof, because its account pool answers 404 for live objects now and then. When the syndication CDN cannot confirm it, xq reports `upstream_404_unconfirmed` as a failure (exit 3). Try again in a minute before you treat the post as deleted.
 
 </details>
 
@@ -371,10 +373,10 @@ Everything below is reference material: the layout, the cache and network behavi
 
 - Requests send the user agent `xq/0.1`. The default timeout is 15 s.
 - Each upstream is paced to one request per second. The pacing is kept in the SQLite store, so separate xq processes share it.
-- A 429 with a `Retry-After` of up to 5 s is waited out. A longer one raises `rate_limited`.
+- A 429 with a `Retry-After` of up to 5 s is waited out. A longer one, or none, raises `rate_limited`.
 - A timeout, a network error or a 5xx is retried up to three attempts in total, waiting 1 s and then 2 s.
 - FxTwitter calls that use its account pool and answer 404 are retried after 2 s and 5 s. The third 404 becomes `upstream_404_unconfirmed`.
-- A single-post read that fails on FxTwitter then tries the syndication CDN. A post is called gone only when the CDN reports it missing or FxTwitter reports it protected.
+- A single-post read uses FxTwitter's status endpoint, which is not retried on a 404, and then tries the syndication CDN. A post is called gone only when the CDN reports it missing or FxTwitter reports it protected. Otherwise a 404 becomes `upstream_404_unconfirmed`.
 - The browser fallback is capped at 150 operations per UTC day and paused for six hours after a login wall or rate limit. With the fallback on, two FxTwitter search failures in a row make search skip FxTwitter for 10 minutes.
 
 ### Settings for development
