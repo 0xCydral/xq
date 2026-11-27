@@ -9,30 +9,14 @@
 
 xq is a compact, cache-backed X/Twitter reader for people and AI agents. It returns one line per post plus a status footer, so an agent can read more posts with fewer tokens.
 
-The runtime uses only the Python standard library. No X credentials or API keys are required for normal reads.
+On a terminal, xq draws posts with [rich](https://github.com/Textualize/rich); agents and pipes get the plain one-line format (`--plain` forces it), and xq still runs from source with no rich installed. No X credentials or API keys are required for normal reads.
 
 <p align="center"><a href="docs/assets/demo.gif"><picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-poster.png">
-  <img src="docs/assets/demo.gif" alt="Animated card showing the real output of xq get on one public technical post: its metadata, text, a 24-second 3310x2532 video, and the ok status footer" width="1000">
+  <img src="docs/assets/demo.gif" alt="Terminal recording of xq: a post with a video in the human view, a three-post thread drawn as one connected column, then the same post as the one-line text agents read" width="1000">
 </picture></a></p>
 
-The animation replays the real output of `python3 xq.py get 2107269392874782873 --stats --fresh`, captured on 2026-11-27. Posts, counts and timings come from X as it was that day, so live results can change. The GIF is drawn from the recorded stdout in `scripts/demo_transcript.json` and runs no xq code; rebuild it with `python3 scripts/render_demo.py`.
-
-**Outcome:** one public technical post, one video, and an `ok` footer. [Open the full-size demo](docs/assets/demo.gif). [Read the exact output](#text-equivalent). [See upstream limits](#upstreams-and-limits).
-
-<a id="text-equivalent"></a>
-<details>
-<summary>Text equivalent</summary>
-
-Exact stdout of the captured run (exit code 0, empty stderr):
-
-```text
-2107269392874782873 @theo 2026-10-06 00:39 L4723 R93 C265 V507k +vid | We just shipped in-app visualization capabilities in T3 Code. This enables agents to build cool dynamic experiences within the thread.↵↵Huge shoutout to @davis7 for pushing us on this (and building most of it). Didn't expect to dig it so much.
-  media: vid 24s 3310x2532
-# ok cmd=get n=1 src=fx cache=miss ms=255 up=5627B req=1
-```
-
-</details>
+This is a vhs recording of live runs of xq against public posts, made with `vhs docs/demo.tape` on 2026-11-27. Reads go through xq's normal cache, so a footer can say `cache=hit`; counts come from X as it was that day.
 
 ## Install
 

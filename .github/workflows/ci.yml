@@ -24,3 +24,7 @@ jobs:
         run: python test_xq.py
       - name: Check installed command
         run: xq --help
+      - name: Run offline tests without rich
+        run: |
+          python -m pip uninstall -y rich
+          python test_xq.py

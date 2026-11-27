@@ -1416,5 +1416,150 @@ class Http(unittest.TestCase):
         self.assertIn("/search?q=from%3Atheo+since%3A2026-10-01&count=10", req.full_url)
 
 
+try:
+    from rich.console import Console
+    import xq_tui
+except ImportError:  # the agent format needs neither; the rich tests below skip
+    Console = xq_tui = None
+
+
+class Tty(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def all_fx():
+    return Fake(status=lambda pid: {"status": fx("fx_status_long" if pid == LONG else "fx_status_article")["status"]},
+                thread=fx("fx_thread"), search=fx("fx_search"), profile=fx("fx_profile"),
+                conversation=fx("fx_conversation"), quotes=fx("fx_search"), statuses=fx("fx_statuses"))
+
+
+def run_tty(argv, fxc=None, width=100, syn=None):
+    """Run a command with a TTY as stdout. Returns (exit code, what the console drew, what reached stdout)."""
+    clock = Clock()
+    ctx = xq.Ctx(new_store(clock), fxc or all_fx(), syn or Fake(), now=clock)
+    out = Tty()
+    drawn = Console(record=True, width=width, force_terminal=True, file=io.StringIO()) if Console else None
+    with mock.patch.object(xq_tui, "make_console", lambda f: drawn) if xq_tui else mock.patch.dict(os.environ):
+        code = xq.main(argv, ctx, out)
+    return code, drawn.export_text() if drawn else "", out.getvalue()
+
+
+class AgentFormatIsUntouched(unittest.TestCase):
+    """The one-line format is the product: a pipe, --plain, --json and a missing rich all print it byte for byte."""
+    CASES = (["get", LONG], ["thread", "2105734199286345742"], ["search", "x", "-n", "3"], ["user", "theo"],
+             ["replies", "2105721434807083061", "-n", "3"], ["get", ART, "--exact"])
+
+    def test_plain_flag_on_a_tty_equals_a_pipe(self):
+        for argv in self.CASES:
+            _, piped, _ = run(argv, all_fx())
+            _, _, tty = run_tty([*argv, "--plain"])
+            self.assertEqual(self.no_ms(tty), self.no_ms(piped), argv)
+            self.assertNotIn("\x1b", piped, argv)
+
+    def test_a_tty_without_rich_prints_the_plain_format(self):
+        for argv in self.CASES:
+            _, piped, _ = run(argv, all_fx())
+            with mock.patch.dict(sys.modules, {"rich": None, "rich.console": None, "xq_tui": None}):
+                out = Tty()
+                clock = Clock()
+                xq.main(argv, xq.Ctx(new_store(clock), all_fx(), Fake(), now=clock), out)
+            self.assertEqual(self.no_ms(out.getvalue()), self.no_ms(piped), argv)
+
+    @staticmethod
+    def no_ms(s):  # the footer's ms= is a stopwatch
+        return re.sub(r"ms=\d+", "ms=N", s)
+
+    def test_json_on_a_tty_is_json(self):
+        _, _, tty = run_tty(["get", LONG, "--json"])
+        self.assertEqual(json.loads(tty)["cmd"], "get")
+
+
+@unittest.skipUnless(xq_tui, "rich is not installed")
+class HumanView(unittest.TestCase):
+    def test_get_shows_handle_text_nested_quote_media_metrics_and_footer(self):
+        code, text, stdout = run_tty(["get", LONG])
+        self.assertEqual(code, 0)
+        self.assertIn("\x1b[", stdout)  # styled output reached stdout, once
+        self.assertEqual(stdout.count("@Av1dlive"), 1)
+        for want in ("@Av1dlive", "Jev + GPT-6 Astra just built", "video 24s 1920x1080", "382 likes", "67k views",
+                     "@leopardracer", "2,269 words", "ok cmd=get n=1"):
+            self.assertIn(want, text)
+        self.assertNotIn("↵", text)  # newlines are kept, not folded
+        self.assertIn("│ leopardracer", text)  # the quoted post sits indented under its parent
+
+    def test_article_post_names_its_title(self):
+        _, text, _ = run_tty(["get", ART])
+        self.assertIn('article "How to Build an AI Market Analyst', text)
+        self.assertIn("262k views", text)
+
+    def test_thread_is_one_connected_column(self):
+        code, text, _ = run_tty(["thread", "2105734199286345742"])
+        lines = text.splitlines()
+        self.assertEqual(code, 0)
+        self.assertEqual(sum(l.startswith("● ") for l in lines), 4)  # one node per post
+        first, last = [i for i, l in enumerate(lines) if l.startswith("● ")][::3]
+        self.assertTrue(all(l[:1] in ("│", "●") for l in lines[first:last]))  # the rail never breaks between posts
+        self.assertIn("2.8k likes", text)
+        self.assertIn("374k views", text)
+        self.assertIn("claude plugin install next-steps@claude-community", text)
+        self.assertIn("ok cmd=thread n=4", text)
+
+    def test_list_commands_render_one_block_per_post(self):
+        for argv, handle in ((["search", "x", "-n", "3"], "@AGTPinsights"), (["replies", "2105721434807083061", "-n", "3"], "@ClaudeDevs"),
+                             (["posts", "theo", "-n", "3"], "@"), (["quotes", "2105721434807083061"], "@")):
+            code, text, _ = run_tty(argv)
+            self.assertEqual(code, 0, argv)
+            self.assertIn(handle, text)
+            self.assertRegex(text.splitlines()[-1], r"^ok cmd=%s n=\d+" % argv[0])
+
+    def test_user_is_a_profile_header(self):
+        _, text, _ = run_tty(["user", "theo"])
+        for want in ("@theo", "verified", "399k followers", "4.3k following", "joined 2016-10-13", "ok cmd=user"):
+            self.assertIn(want, text)
+
+    def test_status_footer_is_coloured_by_status(self):
+        console = Console(record=True, width=100, force_terminal=True, file=io.StringIO(), color_system="truecolor")
+        for status, colour in (("ok", "32"), ("partial", "33"), ("failed", "31"), ("not_found", "31")):
+            console.file = io.StringIO()
+            with console.capture() as cap:
+                console.print(xq_tui.footer_line(f"# {status} cmd=get", status))
+            self.assertIn(colour + "m", cap.get(), status)
+
+    def test_not_found_prints_only_the_footer(self):
+        code, text, _ = run_tty(["get", THEO], Fake(status=boom("not_found", "fx", 404)),
+                                syn=Fake(tweet=boom("not_found", "syn", 404)))
+        self.assertEqual(code, 5)
+        self.assertTrue(text.strip().startswith("not_found"), text)
+
+    def test_counts_are_humanised(self):
+        self.assertEqual([xq_tui.human_n(n) for n in (None, 0, 999, 1000, 4723, 9999, 10_000, 507_214, 999_999, 4_400_000)],
+                         [None, "0", "999", "1k", "4.7k", "10k", "10k", "507k", "1M", "4.4M"])
+        self.assertEqual(xq_tui.human_n(4723, exact=True), "4,723")
+
+    def test_it_reads_at_80_columns(self):
+        _, text, _ = run_tty(["thread", "2105734199286345742"], width=80)
+        self.assertLessEqual(max(len(l) for l in text.splitlines()), 80)
+        self.assertIn("ok cmd=thread n=4", text)
+
+    def test_no_color_drops_colour_but_keeps_the_text(self):
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1"}):
+            console = Console(width=100, force_terminal=True, file=io.StringIO())
+            with console.capture() as cap:
+                console.print(xq_tui.footer_line("# ok cmd=get", "ok"))
+        self.assertNotRegex(cap.get(), r"\x1b\[[\d;]*3\dm")  # no foreground colour codes
+        self.assertIn("ok cmd=get", re.sub(r"\x1b\[[\d;]*m", "", cap.get()))
+
+    def test_hostile_text_cannot_inject_markup_or_escapes(self):
+        r = xq.norm_fx(fx("fx_status_long")["status"], T0)
+        r["text"] = "[red]boom[/red] \x1b[31mred\x1b[0m [link=http://evil]x[/link]"
+        r = xq.sane(r)
+        console = Console(record=True, width=100, force_terminal=True, file=io.StringIO())
+        xq_tui.render(xq.Out("get", [r], "get"), lambda _: None, "# ok cmd=get", console)
+        text = console.export_text()
+        self.assertIn("[red]boom[/red]", text)
+        self.assertNotIn("\x1b", text)
+
+
 if __name__ == "__main__":
     unittest.main()

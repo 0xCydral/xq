@@ -12,7 +12,8 @@ That fallback is disabled by default and only attaches to an explicit CDP
 endpoint; it never starts a browser.
 
 The primary upstream is the keyless FxTwitter v2 API. Single posts can fall back
-to the X syndication CDN. Runtime code uses only the Python standard library.
+to the X syndication CDN. The reader itself uses only the Python standard library;
+on a terminal, xq_tui.py draws the same records with rich (agents and pipes get the plain format).
 
 Exit codes: 0 ok, 2 partial, 3 failed, 4 usage, 5 not found.
 """
@@ -1714,6 +1715,7 @@ def build_parser():
     common.add_argument("--chars", type=int, default=None, help="cut list text at N chars (0 = never)")
     common.add_argument("--stats", action="store_true", help="add upstream bytes/requests to the footer")
     common.add_argument("--exact", action="store_true", help="print counts as full integers (default: exact below 10,000)")
+    common.add_argument("--plain", action="store_true", help="always print the one-line agent format, even on a terminal")
     p = Parser(prog="xq", description="token-efficient X/Twitter reader")
     sub = p.add_subparsers(dest="cmd", required=True, parser_class=Parser)
 
@@ -1838,6 +1840,26 @@ def render(o, a, ctx, footer):
     return "\n".join([*lines, footer])
 
 
+HUMAN_CMDS = {"get", "thread", "replies", "quotes", "search", "posts", "user", "more"}
+
+
+def human_view(o, a, ctx, footer, out):
+    """Print the rich view and return True, but only for a person: a TTY, no --json or --plain, and rich importable.
+    The view is built off-screen first, so a drawing bug falls back to the plain format instead of half an output."""
+    if a.json or a.plain or o.cmd not in HUMAN_CMDS or not getattr(out, "isatty", lambda: False)():
+        return False
+    try:
+        import xq_tui
+        console = xq_tui.make_console(out)
+        chars = (a.chars or 0) if o.mode == "get" else 280 if a.chars is None else a.chars
+        with console.capture() as cap:
+            xq_tui.render(o, ctx.lookup, footer, console, chars, a.exact)
+    except Exception:  # ImportError when rich is absent; anything else is a bug the agent format must not inherit
+        return False
+    print(cap.get(), end="", file=out)
+    return True
+
+
 def main(argv=None, ctx=None, out=None):
     t0 = time.monotonic()
     out = out or sys.stdout
@@ -1875,7 +1897,8 @@ def main(argv=None, ctx=None, out=None):
     except XqError as e:
         o = error_out(a.cmd, e, target)
     footer = make_footer(o, ctx, ms(), a.stats)
-    print(render(o, a, ctx, footer), file=out)
+    if not human_view(o, a, ctx, footer, out):
+        print(render(o, a, ctx, footer), file=out)
     return EXIT[o.status]
 
 
