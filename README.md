@@ -1,23 +1,35 @@
 # xq
 
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/assets/banner-mobile-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/assets/banner-mobile.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img src="docs/assets/banner.svg" alt="xq banner with a compact post card ending in the captured ok status footer" width="1600" style="width:100%;max-width:1600px;height:auto">
+</picture></p>
+
 xq is a compact, cache-backed X/Twitter reader for people and AI agents. It returns one line per post plus a status footer, so an agent can read more posts with fewer tokens.
 
 The runtime uses only the Python standard library. No X credentials or API keys are required for normal reads.
 
-[![Animated card showing the real output of xq get on one public post: its metadata, text, quoted post, an 11-second 2278x1762 video, and the ok status footer](docs/assets/demo.gif)](docs/assets/demo.gif)
+<p align="center"><a href="docs/assets/demo.gif"><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-poster.png">
+  <img src="docs/assets/demo.gif" alt="Animated card showing the real output of xq get on one public technical post: its metadata, text, a 24-second 3310x2532 video, and the ok status footer" width="1000">
+</picture></a></p>
 
-The animation replays the real output of `python3 xq.py get 2107615261893464226 --stats --fresh`, captured on 2026-11-25. Posts, counts and timings come from X as it was that day, so live results can change. The GIF is drawn from the recorded stdout in `scripts/demo_transcript.json` and runs no xq code; rebuild it with `python3 scripts/render_demo.py`.
+The animation replays the real output of `python3 xq.py get 2107269392874782873 --stats --fresh`, captured on 2026-11-27. Posts, counts and timings come from X as it was that day, so live results can change. The GIF is drawn from the recorded stdout in `scripts/demo_transcript.json` and runs no xq code; rebuild it with `python3 scripts/render_demo.py`.
 
+**Outcome:** one public technical post, one video, and an `ok` footer. [Open the full-size demo](docs/assets/demo.gif). [Read the exact output](#text-equivalent). [See upstream limits](#upstreams-and-limits).
+
+<a id="text-equivalent"></a>
 <details>
 <summary>Text equivalent</summary>
 
 Exact stdout of the captured run (exit code 0, empty stderr):
 
 ```text
-2107615261893464226 @theo 2026-10-06 23:33 L2725 R44 C141 V155k +vid q:2107269392874782873 | Holy shit this is incredible for in-app mocks of UI changes. Opus 5.5 just made real mocks for 5 different treatments and rendered them in-thread 🤯
-  > q 2107269392874782873 @theo: We just shipped in-app visualization capabilities in T3 Code. This enables agents to build cool dynamic experiences within the thread.↵↵Huge shoutout to @davis7 for pushing us on this (and building most of it). Didn't expect to dig it so much.
-  media: vid 11s 2278x1762
-# ok cmd=get n=1 src=fx cache=miss ms=332 up=10120B req=1
+2107269392874782873 @theo 2026-10-06 00:39 L4723 R93 C265 V507k +vid | We just shipped in-app visualization capabilities in T3 Code. This enables agents to build cool dynamic experiences within the thread.↵↵Huge shoutout to @davis7 for pushing us on this (and building most of it). Didn't expect to dig it so much.
+  media: vid 24s 3310x2532
+# ok cmd=get n=1 src=fx cache=miss ms=255 up=5627B req=1
 ```
 
 </details>
@@ -43,8 +55,8 @@ The source launcher finds `xq.py` beside itself. The installed package provides 
 ## Read posts
 
 ```bash
-xq get 2107615261893464226
-xq get https://x.com/theo/status/2107615261893464226 --chars 0
+xq get 2107269392874782873
+xq get https://x.com/theo/status/2107269392874782873 --chars 0
 xq thread 2105734199286345742
 xq replies 2105721434807083061 -n 20 --sort likes
 xq quotes 2105721434807083061 -n 20
@@ -82,11 +94,11 @@ Fetched posts, profiles, raw responses, and listing cursors are stored in SQLite
 
 ```bash
 xq find 'agent browser'
-xq show 2107615261893464226
-xq raw 2107615261893464226
+xq show 2107269392874782873
+xq raw 2107269392874782873
 xq more
 xq export theo -n 100
-xq media 2107615261893464226 --to ./media
+xq media 2107269392874782873 --to ./media
 ```
 
 `find`, `show`, and `raw` never use the network. `--fresh` bypasses cached data for commands that fetch from an upstream.

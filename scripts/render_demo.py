@@ -22,6 +22,8 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 TRANSCRIPT = ROOT / "scripts" / "demo_transcript.json"
 GIF = ROOT / "docs" / "assets" / "demo.gif"
+POSTER = ROOT / "docs" / "assets" / "demo-poster.png"
+README = ROOT / "README.md"
 
 W, H = 1000, 640
 STEP_MS = 40          # animation frame interval
@@ -87,23 +89,27 @@ def load_transcript():
 def parse(stdout):
     """Split the real stdout into the fields the card draws. Fails loudly on a shape change."""
     lines = stdout.rstrip("\n").split("\n")
-    assert len(lines) == 4, f"expected 4 stdout lines, got {len(lines)}"
-    m = re.match(r"^(\d+) (@\w+) (\d{4}-\d\d-\d\d \d\d:\d\d) (L\S+ R\S+ C\S+ V\S+) (\+\S+) q:(\d+) \| (.*)$", lines[0])
+    assert len(lines) in (3, 4), f"expected 3 or 4 stdout lines, got {len(lines)}"
+    m = re.match(r"^(\d+) (@\w+) (\d{4}-\d\d-\d\d \d\d:\d\d) (L\S+ R\S+ C\S+ V\S+) (\+\S+)(?: q:(\d+))? \| (.*)$", lines[0])
     assert m, "post line has an unexpected shape"
     pid, handle, ts, counts, flag, qid, body = m.groups()
-    q = re.match(r"^  > q (\d+) (@\w+): (.*)$", lines[1])
-    assert q, "quote line has an unexpected shape"
-    media = re.match(r"^  media: (.*)$", lines[2])
+    quote_head, quote = "", ""
+    if len(lines) == 4:
+        q = re.match(r"^  > q (\d+) (@\w+): (.*)$", lines[1])
+        assert q, "quote line has an unexpected shape"
+        quote_head, quote = f"q {q.group(1)}  {q.group(2)}", q.group(3)
+        assert qid == q.group(1), "quoted post id differs between the post and quote lines"
+    media = re.match(r"^  media: (.*)$", lines[-2])
     assert media, "media line has an unexpected shape"
-    assert lines[3].startswith("# ok "), "footer is not an ok footer"
+    assert lines[-1].startswith("# ok "), "footer is not an ok footer"
     # Two beats: the post splits at its sentence boundary, verbatim.
     first, sep, second = body.partition(". ")
     assert sep, "post body has no sentence boundary"
     beats = [first + ".", second]
     assert " ".join(beats) == body
     return {"meta": f"{pid}  {handle}  {ts}  {counts}", "beats": beats, "flag": flag,
-            "quote_head": f"q {q.group(1)}  {q.group(2)}", "quote": q.group(3),
-            "media": media.group(1), "footer": lines[3]}
+            "quote_head": quote_head, "quote": quote,
+            "media": media.group(1), "footer": lines[-1]}
 
 
 # ---- drawing --------------------------------------------------------------
@@ -219,23 +225,28 @@ def frame(p, t):
                 draw_text(img, (TEXT_X, y), shown, F_POST, INK)
             y += 44
 
-    # quoted post, nested card
-    qx0, qy0, qx1 = TEXT_X, 318, CARD_BOX[2] - PAD
-    qlines = wrap(p["quote"], F_QUOTE, qx1 - qx0 - 40)
-    qy1 = qy0 + 62 + 30 * len(qlines)
-    if t >= T["qhead"][0]:
-        d.rounded_rectangle((qx0, qy0, qx1, qy1), 10, fill=BG, outline=LINE)
-        n = int(len(p["quote_head"]) * prog(t, *T["qhead"]))
-        d.text((qx0 + 20, qy0 + 26), p["quote_head"][:n], font=F_SMALL, fill=MUTED, anchor="lm")
-        n = int((len(p["quote"]) + 1) * prog(t, *T["qtext"]))
-        qy = qy0 + 48
-        for shown in reveal(qlines, n):
-            if shown:
-                draw_text(img, (qx0 + 20, qy), shown, F_QUOTE, INK)
-            qy += 30
+    # quoted post, nested card, when the captured post includes one
+    qx0, qx1 = TEXT_X, CARD_BOX[2] - PAD
+    qy1 = y
+    if p["quote"]:
+        qy0 = y + 12
+        qlines = wrap(p["quote"], F_QUOTE, qx1 - qx0 - 40)
+        qy1 = qy0 + 62 + 30 * len(qlines)
+        assert qy1 + 60 < 582, "quoted post leaves no room for media and footer"
+        if t >= T["qhead"][0]:
+            d.rounded_rectangle((qx0, qy0, qx1, qy1), 10, fill=BG, outline=LINE)
+            n = int(len(p["quote_head"]) * prog(t, *T["qhead"]))
+            d.text((qx0 + 20, qy0 + 26), p["quote_head"][:n], font=F_SMALL, fill=MUTED, anchor="lm")
+            n = int((len(p["quote"]) + 1) * prog(t, *T["qtext"]))
+            qy = qy0 + 48
+            for shown in reveal(qlines, n):
+                if shown:
+                    draw_text(img, (qx0 + 20, qy), shown, F_QUOTE, INK)
+                qy += 30
 
     # media chip
     cy0 = qy1 + 26
+    assert cy0 + 34 < 582, "post leaves no room for media and footer"
     if t >= T["chip"][0]:
         chip = p["media"]
         cw = F_CHIP.getlength(chip) + 32
@@ -265,6 +276,21 @@ def render_bytes(transcript):
 
 # ---- check ----------------------------------------------------------------
 
+def write_poster():
+    with Image.open(GIF) as gif:
+        gif.seek(gif.n_frames - 1)
+        gif.convert("RGB").save(POSTER, optimize=True)
+
+
+def check_poster(data):
+    if not POSTER.exists():
+        raise AssertionError("docs/assets/demo-poster.png is missing; run python3 scripts/render_demo.py")
+    with Image.open(io.BytesIO(data)) as gif, Image.open(POSTER) as poster:
+        gif.seek(gif.n_frames - 1)
+        if poster.convert("RGB").tobytes() != gif.convert("RGB").tobytes():
+            raise AssertionError("demo-poster.png differs from the GIF's final frame")
+
+
 def check():
     t = load_transcript()
     assert t["exit_code"] == 0 and t["stderr"] == "", "recorded run was not clean"
@@ -283,8 +309,13 @@ def check():
     assert last >= 2500, f"final hold {last} ms is under 2500"
     assert 9000 <= total <= 11000, f"duration {total} ms is outside 9-11 s"
     assert render_bytes(t) == data, "GIF is stale; run python3 scripts/render_demo.py"
+    check_poster(data)
+    readme = README.read_text(encoding="utf-8")
+    assert 'srcset="docs/assets/demo-poster.png"' in readme, "README lacks the reduced-motion poster"
+    assert 'src="docs/assets/demo.gif" alt=' in readme and 'width="1000"' in readme, "README GIF needs alt text and explicit width"
     print(f"frames={n} size={W}x{H} bytes={len(data)} duration={total}ms final_hold={last}ms")
     print("fonts: " + ", ".join(FONTS_USED))
+    print("poster: final GIF frame; README width and reduced-motion source present")
     print("RESULT pass")
 
 
@@ -302,6 +333,7 @@ def main():
     data = render_bytes(load_transcript())
     GIF.parent.mkdir(parents=True, exist_ok=True)
     GIF.write_bytes(data)
+    write_poster()
     print(f"wrote {GIF.relative_to(ROOT)} ({len(data)} bytes)")
     return 0
 
