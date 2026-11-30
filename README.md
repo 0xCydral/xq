@@ -13,12 +13,9 @@
 <img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.9 or newer">
 <img src="https://img.shields.io/badge/Tested%20on-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Tested on Linux in CI">
 <a href="https://github.com/0xCydral/xq/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/0xCydral/xq/ci.yml?style=for-the-badge&label=CI" alt="CI status"></a>
-<img src="https://img.shields.io/badge/Status-alpha-orange?style=for-the-badge" alt="Status: alpha">
+<img src="https://img.shields.io/badge/version-1.0.0-blue?style=for-the-badge" alt="Version 1.0.0">
 
 </div>
-
-> [!WARNING]
-> xq is alpha. It reads public data through third-party upstreams (FxTwitter and the X syndication CDN) that can change or go down without notice. It is not affiliated with X.
 
 **Users:** [What this is](#what-this-is) · [Status](#status) · [How it works](#how-it-works) · [Use it from an AI agent](#use-it-from-an-ai-agent) · [What you need](#what-you-need) · [Install](#install) · [Run it](#run-it) · [Troubleshooting and FAQ](#troubleshooting-and-faq) · [Contributing](#contributing) · [Legal](#legal)
 
@@ -66,7 +63,7 @@ This is a vhs recording of live runs of xq against public posts, made with `vhs 
 
 ## Status
 
-Alpha, version 0.1.0. The offline test suite covers the parsing, the cache and the output formats. The upstreams are not under this project's control, so live results can change.
+Version 1.0.0. The offline test suite covers the parsing, the cache and the output formats. It reads public data through third-party upstreams (FxTwitter and the X syndication CDN) that can change or go down without notice. It is not affiliated with X. The upstreams are not under this project's control, so live results can change.
 
 | Command | Source | Fallback | Limits |
 |---|---|---|---|
