@@ -1439,10 +1439,12 @@ def run_tty(argv, fxc=None, width=100, syn=None):
     clock = Clock()
     ctx = xq.Ctx(new_store(clock), fxc or all_fx(), syn or Fake(), now=clock)
     out = Tty()
-    drawn = Console(record=True, width=width, force_terminal=True, file=io.StringIO()) if Console else None
+    drawn = Console(record=True, width=width, force_terminal=True, color_system="standard", file=io.StringIO()) if Console else None
     with mock.patch.object(xq_tui, "make_console", lambda f: drawn) if xq_tui else mock.patch.dict(os.environ):
         code = xq.main(argv, ctx, out)
-    return code, drawn.export_text() if drawn else "", out.getvalue()
+    # read the text back from stdout: rich 15 no longer records what is drawn inside console.capture()
+    stdout = out.getvalue()
+    return code, re.sub(r"\x1b\[[0-9;]*[A-Za-z]|\x1b\]8;[^\x1b\a]*(?:\x1b\\|\a)", "", stdout) if drawn else "", stdout
 
 
 class AgentFormatIsUntouched(unittest.TestCase):
